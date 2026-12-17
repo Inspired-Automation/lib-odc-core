@@ -226,7 +226,12 @@ _PORTAL_PATTERNS: tuple[tuple[LoginFailureKind, re.Pattern[str]], ...] = (
         r"|(could not|couldn't|unable to) (log|sign) you in"
         r"|(don't|do not|didn't|did not|can't|cannot) recogni[sz]e (the |your |those |these )?"
         r"(details|username|user name|email( address)?|password|login|credentials)"
-        r"|not (been )?able to (log|sign) you in",
+        r"|not (been )?able to (log|sign) you in"
+        # 0.14.5. "Please check your username and password": some portals
+        # never say the login is wrong. Both halves are required, so "check
+        # your email for a code" is not taken for a refused password.
+        r"|(check|verify) (that )?(your |the )?(username|user name|user id|email( address)?|login)"
+        r"( and | or | ?/ ?)(your |the )?password",
         re.I,
     )),
     # 0.14.2. Last, so any credential message on the same page wins.

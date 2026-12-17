@@ -388,6 +388,10 @@ entry point of its own.
   entry.
 
 ## Change Log
+- 2026-12-17: v0.14.5 - PATCH. `classify_portal_message()` maps "Please check your username and
+  password" to `credentials rejected`; it was `other`, so the refused login reached neither
+  inse-toolkit nor SystemsLink. Both halves are required, so "check your email for a code" does
+  not match.
 - 2026-11-25: v0.14.4 - PATCH. The SystemsLink email's "Action required" line points at the
   toolkit link (`_KIND_ACTION_TOOLKIT`, one wording per kind) instead of asking for the password
   to be supplied to us; the old wording (`_KIND_ACTION`) is used only when the link is turned

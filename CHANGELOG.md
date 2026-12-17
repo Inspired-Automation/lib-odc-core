@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.14.5] - 2026-12-17
+### Fixed
+- `classify_portal_message()` reads "Please check your username and password" (and the same with a user name, user id, email address or login, "or" or "/", and "verify") as `credentials rejected`. Some portals only ever word a refused login that way, and it was `other`: the failure's category was then `other` too, so the Control Room could not hand it to inse-toolkit and SystemsLink was not emailed. Both halves are required, so "check your email for a code" stays `other`.
+### Note
+- A bot on a portal with this wording now behaves as it does for any refused login: category `login_error`, and the SystemsLink email where `login_failure_notification` is enabled.
+
 ## [0.14.4] - 2026-11-25
 ### Changed
 - The SystemsLink email's "Action required" line agrees with the toolkit link: instead of asking SystemsLink to get the client "to supply the current password" (which read as sending it back to us), it asks them to enter it, or record the fix, in the Inspired toolkit using the link below. One wording per kind (credentials rejected, account locked, password change required, OTP not received). The paragraph with the link now opens "Update the login here; the bots will then test it and start collecting again:". With `login_failure_notification.toolkit_url` turned off, the email is worded as in 0.14.2.
