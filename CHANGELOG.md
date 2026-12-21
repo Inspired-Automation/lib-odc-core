@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] - 2026-12-21
+### Added
+- `graph_client.read_otp_code(for_address=...)`: the login the code was requested for. When given, a message is only accepted if that address is on its From, Sender, To or Cc, or in its body (an Outlook forward quotes the original "To:" line); any other code in the mailbox is logged once and skipped. Without it, behaviour is unchanged: the newest matching code is taken whoever it was for.
+### Fixed
+- Several logins forwarding their codes into one shared mailbox could take each other's codes: a login whose own codes never arrived submitted the code another login's run had just requested, and the portal refused it. Callers must pass `for_address` to get the fix.
+### Note
+- `_list_recent_messages()` now also selects `id`, `from`, `sender`, `toRecipients` and `ccRecipients`.
+
 ## [0.14.5] - 2026-12-17
 ### Fixed
 - `classify_portal_message()` reads "Please check your username and password" (and the same with a user name, user id, email address or login, "or" or "/", and "verify") as `credentials rejected`. Some portals only ever word a refused login that way, and it was `other`: the failure's category was then `other` too, so the Control Room could not hand it to inse-toolkit and SystemsLink was not emailed. Both halves are required, so "check your email for a code" stays `other`.

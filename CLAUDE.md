@@ -388,6 +388,10 @@ entry point of its own.
   entry.
 
 ## Change Log
+- 2026-12-21: v0.15.0 - MINOR. `read_otp_code(for_address=)`: only a code sent for that login is
+  accepted (address on From, Sender, To or Cc, or in the body). Several logins forward into one
+  mailbox and a login with no codes of its own was submitting another login's. Optional, so every
+  existing caller behaves as before until it passes the address.
 - 2026-12-17: v0.14.5 - PATCH. `classify_portal_message()` maps "Please check your username and
   password" to `credentials rejected`; it was `other`, so the refused login reached neither
   inse-toolkit nor SystemsLink. Both halves are required, so "check your email for a code" does

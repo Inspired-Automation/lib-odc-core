@@ -247,3 +247,62 @@ def test_send_mail_no_attachments_key_by_default(mock_token, mock_post):
     mock_post.return_value = MagicMock(status_code=202)
     graph_client.send_mail(CONFIG, "to@example.com", "Subj", "Body")
     assert "attachments" not in mock_post.call_args.kwargs["json"]["message"]
+
+
+def _otp_msg(code, *, sender="", to=(), body_extra="", msg_id=None):
+    return {
+        "id": msg_id or f"m{code}",
+        "subject": "FW: Your verification code",
+        "receivedDateTime": "2026-01-01T10:30:00Z",
+        "from": {"emailAddress": {"address": sender}},
+        "toRecipients": [{"emailAddress": {"address": a}} for a in to],
+        "body": {"content": f"{body_extra} Here's your verification code: {code} This code"},
+    }
+
+
+def _read_for(address, messages):
+    with patch("odc_core.graph_client._acquire_token", return_value="tok"), \
+            patch("odc_core.graph_client._list_recent_messages", return_value=messages), \
+            patch("odc_core.graph_client.time.sleep", return_value=None):
+        return graph_client.read_otp_code(
+            CONFIG, "mailbox@example.com", datetime.now(timezone.utc),
+            subject_contains="Your verification code",
+            body_start="Here's your verification code:", body_end="This code",
+            timeout_s=5, poll_interval_s=0, for_address=address,
+        )
+
+
+def test_read_otp_code_for_address_skips_other_logins_codes():
+    # Regression (2026-12): a login whose codes never arrived took the code
+    # another login's run had just requested, newest first.
+    messages = [
+        _otp_msg("111111", sender="client-b@example.com"),
+        _otp_msg("222222", sender="client-a@example.com",
+                 body_extra="To: Client A <client-a@example.com>"),
+        _otp_msg("333333", sender="no-reply@portal.example.com", to=["Client-C@Example.org"]),
+    ]
+    assert _read_for("client-c@example.org", messages) == "333333"
+    assert _read_for("client-a@example.com", messages) == "222222"
+    assert _read_for(" Client-B@example.com ", messages) == "111111"
+
+
+@patch("odc_core.graph_client.time.time")
+def test_read_otp_code_for_address_times_out_on_only_other_logins(mock_time):
+    clock = iter(range(0, 1000))
+    mock_time.side_effect = lambda: next(clock)
+    with pytest.raises(TimeoutError):
+        _read_for("client-c@example.org", [_otp_msg("111111", sender="client-b@example.com")])
+
+
+def test_read_otp_code_without_for_address_takes_first_code():
+    messages = [_otp_msg("111111", sender="client-b@example.com")]
+    assert _read_for(None, messages) == "111111"
+
+
+@patch("odc_core.graph_client.requests.get")
+def test_list_recent_messages_selects_addresses(mock_get):
+    mock_get.return_value = MagicMock(status_code=200, json=lambda: {"value": []})
+    graph_client._list_recent_messages("tok", "mailbox@example.com", datetime.now(timezone.utc), "code")
+    url = mock_get.call_args.args[0]
+    for field in ("from", "sender", "toRecipients", "ccRecipients"):
+        assert field in url

@@ -571,7 +571,8 @@ send_mail(config: dict, recipient: str, subject: str, body: str, *,
           attachments: Iterable[str | Path] | None = None) -> None
 read_otp_code(config: dict, mailbox: str, login_time: datetime, *,
               subject_contains: str, body_start: str, body_end: str,
-              timeout_s: int = 3600, poll_interval_s: int = 10) -> str
+              timeout_s: int = 3600, poll_interval_s: int = 10,
+              for_address: str | None = None) -> str
 ```
 
 `send_mail()` sends as `sender_address` if given, else
@@ -585,7 +586,11 @@ subject contains `subject_contains`, extracts the first 4-8 digit group found
 between `body_start` and `body_end`, and returns it. Poll errors are logged and
 retried. Raises `TimeoutError` when `timeout_s` elapses with no code. A message
 that matches the subject but contains no digit group is skipped rather than
-accepted, so polling continues.
+accepted, so polling continues. With `for_address` (0.15.0), a message is
+accepted only if that address (case ignored) is on its From, Sender, To or Cc,
+or appears in its body, which is where an Outlook forward quotes the original
+recipient; others are logged once and skipped. Pass it whenever the mailbox is
+shared by more than one login, or a run can submit another login's code.
 
 ### 3.7b `process_failure` - uniform non-login error reporting (0.14.2)
 

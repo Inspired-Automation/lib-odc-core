@@ -157,6 +157,22 @@ def _parse_otp_from_body(body: str, *, body_start: str, body_end: str) -> str:
     return match.group(1) if match else ""
 
 
+def _address(field: dict | None) -> str:
+    """The lower-case address of a Graph recipient object, or ""."""
+    return ((field or {}).get("emailAddress") or {}).get("address", "").strip().lower()
+
+
+def _message_is_for(msg: dict, body: str, address: str) -> bool:
+    """True when *address* (lower case) is named on the message: its From,
+    Sender, To or Cc, or its body. A mailbox-rule forward arrives from the
+    login's own mailbox (or quotes it in the body); a redirect keeps the
+    original To."""
+    named = {_address(msg.get("from")), _address(msg.get("sender"))}
+    for field in ("toRecipients", "ccRecipients"):
+        named.update(_address(r) for r in msg.get(field) or [])
+    return address in named or address in body.lower()
+
+
 def _list_recent_messages(
     token: str,
     mailbox: str,
@@ -172,7 +188,7 @@ def _list_recent_messages(
     url = (
         f"https://graph.microsoft.com/v1.0/users/{mailbox}/messages"
         f"?$filter={quote(filt)}&$orderby=receivedDateTime desc&$top=10"
-        f"&$select=subject,body,receivedDateTime"
+        f"&$select=id,subject,body,receivedDateTime,from,sender,toRecipients,ccRecipients"
     )
     # Ask for the plain-text body: the HTML alternative carries inline styles whose
     # digits can shadow the OTP (see _parse_otp_from_body).
@@ -200,16 +216,27 @@ def read_otp_code(
     body_end: str,
     timeout_s: int = 3600,
     poll_interval_s: int = 10,
+    for_address: str | None = None,
 ) -> str:
     """
     Poll mailbox for an OTP email received after login_time.
 
     Returns the OTP code string, or raises TimeoutError if not found in time.
+
+    *for_address* (0.15.0) is the login the code was requested for. Several
+    logins can forward their codes into one shared mailbox, so without it the
+    first code to arrive is taken whoever it was for: a bot waiting for a code
+    that never comes then submits another login's. When given, a message is
+    only accepted if that address appears in its From, Sender, To or Cc, or in
+    its body (an Outlook forward quotes the original "To:" line there); other
+    messages are logged once each and skipped.
     """
     deadline = time.time() + timeout_s
+    wanted = (for_address or "").strip().lower()
+    skipped: set[str] = set()
     logger.debug(
-        "GRAPH_CLIENT - polling %s for OTP (since %s, timeout %ds)",
-        mailbox, login_time.isoformat(), timeout_s,
+        "GRAPH_CLIENT - polling %s for OTP (since %s, timeout %ds, for %s)",
+        mailbox, login_time.isoformat(), timeout_s, wanted or "any login",
     )
 
     while time.time() < deadline:
@@ -218,6 +245,17 @@ def read_otp_code(
             messages = _list_recent_messages(token, mailbox, login_time, subject_contains)
             for msg in messages:
                 body = msg.get("body", {}).get("content", "") or ""
+                if wanted and not _message_is_for(msg, body, wanted):
+                    key = msg.get("id") or msg.get("receivedDateTime") or msg.get("subject", "")
+                    if key not in skipped:
+                        skipped.add(key)
+                        logger.info(
+                            "GRAPH_CLIENT - skipping an OTP email that is not for %s "
+                            "(from %s, received %s)",
+                            wanted, _address(msg.get("from")) or "(unknown)",
+                            msg.get("receivedDateTime", "?"),
+                        )
+                    continue
                 code = _parse_otp_from_body(body, body_start=body_start, body_end=body_end)
                 if code:
                     logger.debug(
